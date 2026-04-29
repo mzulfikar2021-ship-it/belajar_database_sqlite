@@ -1,72 +1,159 @@
 import 'package:flutter/material.dart';
+import 'database_helper.dart';
 
 void main() {
-  runApp(
-    const MaterialApp(
-      home: ListUserDataPage(),
-      debugShowCheckedModeBanner: false,
-    ),
-  );
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyApp());
 }
 
-class ListUserDataPage extends StatefulWidget {
-  const ListUserDataPage({super.key});
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
 
   @override
-  State<ListUserDataPage> createState() => _ListUserDataPageState();
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'User Manager Pro',
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.light,
+        ),
+      ),
+      home: const UserListScreen(),
+    );
+  }
 }
 
-class _ListUserDataPageState extends State<ListUserDataPage> {
-  // 1. Data list statis awal menggunakan model
-  List<UserModel> userlist = [
-    UserModel(id: 1, nama: "User 1", umur: 19),
-    UserModel(id: 2, nama: "User 2", umur: 20),
-  ];
+class UserListScreen extends StatefulWidget {
+  const UserListScreen({super.key});
 
-  // 2. Controller untuk menangkap input teks
-  final nameController = TextEditingController();
-  final umurController = TextEditingController();
+  @override
+  State<UserListScreen> createState() => _UserListScreenState();
+}
 
-  // 3. Fungsi Form (Muncul sebagai Bottom Sheet)
-  void form(int? id) {
+class _UserListScreenState extends State<UserListScreen> {
+  final DatabaseHelper _dbHelper = DatabaseHelper();
+  List<Map<String, dynamic>> _users = [];
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _ageController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshUsers();
+  }
+
+  void _refreshUsers() async {
+    final data = await _dbHelper.getUsers();
+    setState(() => _users = data);
+  }
+
+  void _showForm(int? id) async {
     if (id != null) {
-      // Jika mode Edit: Isi field dengan data yang sudah ada
-      final user = userlist.firstWhere((element) => element.id == id);
-      nameController.text = user.nama;
-      umurController.text = user.umur.toString();
+      final existingUser = _users.firstWhere((element) => element['id'] == id);
+      _nameController.text = existingUser['name'];
+      _ageController.text = existingUser['age'].toString();
     } else {
-      // Jika mode Tambah: Kosongkan input
-      nameController.clear();
-      umurController.clear();
+      _nameController.clear();
+      _ageController.clear();
     }
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true, // Supaya form naik saat keyboard muncul
-      builder: (context) => Padding(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent, // Agar rounded corner terlihat
+      builder: (_) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        ),
         padding: EdgeInsets.only(
           top: 20,
-          left: 20,
-          right: 20,
-          // Menambahkan padding bawah agar tidak tertutup keyboard
-          bottom: MediaQuery.of(context).viewInsets.bottom + 50,
+          left: 25,
+          right: 25,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 40,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(hintText: "nama"),
-            ),
-            TextField(
-              controller: umurController,
-              decoration: const InputDecoration(hintText: "umur"),
-              keyboardType: TextInputType.number,
+            Container(
+              width: 50,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () => save(id),
-              child: Text(id == null ? "tambah" : "perbaharui"),
+            Text(
+              id == null ? 'Tambah Data Baru' : 'Perbarui Data',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Colors.indigo,
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: 'Nama Lengkap',
+                prefixIcon: const Icon(Icons.person),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                ),
+              ),
+            ),
+            const SizedBox(height: 15),
+            TextField(
+              controller: _ageController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Umur',
+                prefixIcon: const Icon(Icons.cake),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                ),
+              ),
+            ),
+            const SizedBox(height: 30),
+            SizedBox(
+              width: double.infinity,
+              height: 55,
+              child: ElevatedButton(
+                onPressed: () async {
+                  if (_nameController.text.isEmpty ||
+                      _ageController.text.isEmpty)
+                    return;
+                  final userData = {
+                    'name': _nameController.text,
+                    'age': int.tryParse(_ageController.text) ?? 0,
+                  };
+                  if (id == null) {
+                    await _dbHelper.insertUser(userData);
+                  } else {
+                    await _dbHelper.updateUser({'id': id, ...userData});
+                  }
+                  if (mounted) Navigator.pop(context);
+                  _refreshUsers();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.indigo,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+                child: Text(
+                  id == null ? 'SIMPAN DATA' : 'UPDATE DATA',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -74,98 +161,140 @@ class _ListUserDataPageState extends State<ListUserDataPage> {
     );
   }
 
-  // 4. Fungsi Save (Untuk Tambah dan Update)
-  void save(int? id) {
-    setState(() {
-      if (id == null) {
-        // Logika Tambah Data Baru
-        int nextID = userlist.isEmpty ? 1 : userlist.last.id! + 1;
-        userlist.add(
-          UserModel(
-            id: nextID,
-            nama: nameController.text,
-            umur: int.parse(umurController.text),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8F9FE),
+      appBar: AppBar(
+        title: const Text(
+          'Dashboard User',
+          style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white),
+        ),
+        centerTitle: true,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Colors.indigo, Colors.blueAccent],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-        );
-      } else {
-        // Logika Update Data yang Sudah Ada
-        final user = userlist.firstWhere((element) => element.id == id);
-        user.nama = nameController.text;
-        user.umur = int.parse(umurController.text);
-      }
-    });
-    Navigator.pop(context); // Menutup form setelah simpan
+        ),
+        elevation: 10,
+      ),
+      body: _users.isEmpty
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.folder_open, size: 80, color: Colors.grey[400]),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Belum ada data user',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 18),
+                  ),
+                ],
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: _users.length,
+              itemBuilder: (context, index) => Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
+                  leading: CircleAvatar(
+                    backgroundColor: Colors.indigo[50],
+                    child: Text(
+                      _users[index]['name'][0].toUpperCase(),
+                      style: const TextStyle(
+                        color: Colors.indigo,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    _users[index]['name'],
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${_users[index]['age']} Tahun',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_note, color: Colors.blue),
+                        onPressed: () => _showForm(_users[index]['id']),
+                      ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_sweep,
+                          color: Colors.redAccent,
+                        ),
+                        onPressed: () => _confirmDelete(_users[index]['id']),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showForm(null),
+        label: const Text(
+          'User Baru',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+        icon: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: Colors.indigo,
+      ),
+    );
   }
 
-  // 5. Fungsi Delete (Menampilkan Dialog Konfirmasi)
-  void delete(int id) {
+  void _confirmDelete(int id) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("konfirmasi hapus"),
-        content: const Text("apakah Anda yakin ingin menghapus data ini?"),
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Hapus Data?'),
+        content: const Text('Data yang dihapus tidak dapat dikembalikan.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("batal"),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('BATAL'),
           ),
-          TextButton(
-            onPressed: () {
-              setState(() {
-                userlist.removeWhere((element) => element.id == id);
-              });
-              Navigator.pop(context); // Menutup dialog setelah hapus
+          ElevatedButton(
+            onPressed: () async {
+              await _dbHelper.deleteUser(id);
+              Navigator.pop(ctx);
+              _refreshUsers();
             },
-            child: const Text("hapus"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('HAPUS'),
           ),
         ],
       ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("user list"),
-        backgroundColor: Colors.blue,
-      ),
-      body: ListView.builder(
-        itemCount: userlist.length,
-        itemBuilder: (context, i) {
-          final user = userlist[i];
-          return ListTile(
-            title: Text(user.nama),
-            subtitle: Text("${user.umur} tahun"),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit, color: Colors.orange),
-                  onPressed: () => form(user.id),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => delete(user.id!),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => form(null),
-        child: const Icon(Icons.add),
-      ),
-    );
-  }
-}
-
-// 6. Class Model (Ditaruh satu file agar simpel)
-class UserModel {
-  int? id;
-  String nama;
-  int umur;
-
-  UserModel({this.id, required this.nama, required this.umur});
 }
